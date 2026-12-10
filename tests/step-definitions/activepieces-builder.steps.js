@@ -93,11 +93,13 @@ When(/^I create a flow named "([^"]+)"$/, { timeout: ap.WAIT.step }, async funct
   let res = null;
   for (let attempt = 1; attempt <= 3 && !res; attempt += 1) {
     const created = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/flows', { timeout: attempt < 3 ? 8000 : ap.WAIT.request }).catch(() => null);
+    // The list renders its buttons again while it loads: a click on a button that went away is made again.
     if (await createNew.isVisible()) {
-      await createNew.click();
-      await page.getByRole('menuitem', { name: 'New Flow' }).click();
+      await createNew.click({ timeout: 8000 })
+        .then(() => page.getByRole('menuitem', { name: 'New Flow' }).click({ timeout: 8000 }))
+        .catch(() => page.keyboard.press('Escape'));
     } else {
-      await scratch.click();
+      await scratch.click({ timeout: 8000 }).catch(() => {});
     }
     res = await created;
   }
@@ -107,7 +109,8 @@ When(/^I create a flow named "([^"]+)"$/, { timeout: ap.WAIT.step }, async funct
   ap.trackFlow(this, flow.id);
   this.apBuilder = { flowId: flow.id, name };
   const breadcrumb = page.getByRole('navigation', { name: 'breadcrumb' });
-  await breadcrumb.getByText('Untitled', { exact: true }).click();
+  // A new flow's builder loads its canvas first; its name shows in the breadcrumb a moment later.
+  await breadcrumb.getByText('Untitled', { exact: true }).click({ timeout: ap.WAIT.request });
   await page.keyboard.press('ControlOrMeta+a');
   const save = saved(page);
   await page.keyboard.insertText(name);

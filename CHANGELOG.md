@@ -6,11 +6,18 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-10
+
+### Fixed
+
+- fix: [#3](https://github.com/webship/activepieces-steps/issues/3) Creating a flow on a platform just made: the click on Create New is made again when the button went away ([#4](https://github.com/webship/activepieces-steps/pull/4))
+
 ## [2.0.0] - 2026-12-10
 
 ### Added
 
 - feat: [#1](https://github.com/webship/activepieces-steps/issues/1) Add step definitions for Activepieces: sign-in and sign-up, the flow builder, the automations list, runs and the run log, connections and the platform's users ([#2](https://github.com/webship/activepieces-steps/pull/2))
 
-[Unreleased]: https://github.com/webship/activepieces-steps/compare/v2.0.0...2.0.x
+[Unreleased]: https://github.com/webship/activepieces-steps/compare/v2.0.1...2.0.x
+[2.0.1]: https://github.com/webship/activepieces-steps/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/webship/activepieces-steps/releases/tag/v2.0.0
