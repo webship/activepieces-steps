@@ -1,0 +1,50 @@
+{
+  "name": "@webship-js/activepieces-steps",
+  "version": "2.0.0",
+  "description": "Cucumber step definitions for Activepieces Community Edition, a pack for webship-js (Playwright and Cucumber).",
+  "files": [
+    "tests/step-definitions/",
+    "tests/features/",
+    "README.md",
+    "LICENSE",
+    "assets/logo.svg"
+  ],
+  "keywords": [
+    "webship-js",
+    "activepieces",
+    "automation",
+    "workflow",
+    "cucumber",
+    "playwright",
+    "bdd",
+    "gherkin",
+    "step-definitions",
+    "e2e-testing"
+  ],
+  "author": "Webship.co",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/webship/activepieces-steps.git"
+  },
+  "bugs": {
+    "url": "https://github.com/webship/activepieces-steps/issues"
+  },
+  "homepage": "https://github.com/webship/activepieces-steps#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">= 24.0"
+  },
+  "peerDependencies": {
+    "webship-js": "^2.0.20"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.0",
+    "webship-js": "^2.0.20"
+  },
+  "overrides": {
+    "@cucumber/cucumber": "^12"
+  }
+}
