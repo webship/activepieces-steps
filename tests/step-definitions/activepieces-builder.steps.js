@@ -89,14 +89,19 @@ When(/^I create a flow named "([^"]+)"$/, { timeout: ap.WAIT.step }, async funct
   const scratch = page.getByRole('button', { name: 'Start from scratch' }).first();
   const createNew = page.getByRole('button', { name: 'Create New' });
   await scratch.or(createNew).first().waitFor({ timeout: ap.WAIT.element });
-  const created = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/flows', { timeout: ap.WAIT.request });
-  if (await createNew.isVisible()) {
-    await createNew.click();
-    await page.getByRole('menuitem', { name: 'New Flow' }).click();
-  } else {
-    await scratch.click();
+  // The page can show its buttons a moment before it answers them: a click that makes no flow is made again.
+  let res = null;
+  for (let attempt = 1; attempt <= 3 && !res; attempt += 1) {
+    const created = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/flows', { timeout: attempt < 3 ? 8000 : ap.WAIT.request }).catch(() => null);
+    if (await createNew.isVisible()) {
+      await createNew.click();
+      await page.getByRole('menuitem', { name: 'New Flow' }).click();
+    } else {
+      await scratch.click();
+    }
+    res = await created;
   }
-  const res = await created;
+  if (!res) throw ap.failure(page, 'The platform made no flow: "Start from scratch" (or "Create New" > "New Flow") sent nothing.', { hint: 'Check that the account may make flows in its project.' });
   const flow = await res.json().catch(() => ({}));
   if (!res.ok() || !flow.id) throw ap.failure(page, `The platform did not make the flow (it answered ${res.status()}).`, { hint: 'Check that the account may make flows in its project.' });
   ap.trackFlow(this, flow.id);

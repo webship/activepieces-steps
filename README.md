@@ -52,11 +52,16 @@ and the pack carries no code of the platform.
 
 ## Install
 
+In a folder of its own (or the tests folder of your project):
+
 ```bash
-npm install --save-dev @webship-js/activepieces-steps
+npm init -y
+npm install --save-dev webship-js @webship-js/activepieces-steps
+npx init-webship-js
 ```
 
-List its step definitions in `cucumber.js`, after webship-js's own, and give it the accounts:
+In the `cucumber.js` that `init-webship-js` wrote, list the pack's step definitions after webship-js's own, and give
+the world the platform's address and its accounts:
 
 ```js
 require: [
@@ -65,18 +70,25 @@ require: [
   'tests/step-definitions/**/*.js',
 ],
 worldParameters: {
-  launchUrl: 'https://automations.ddev.site',
+  launchUrl: process.env.LAUNCH_URL || 'http://127.0.0.1:8792',
   users: {
     administrator: { email: 'administrator@example.com', password: process.env.ADMINISTRATOR_PASSWORD },
     member: { email: 'member@example.com', password: process.env.MEMBER_PASSWORD },
   },
+  // … the rest of what init-webship-js wrote
 },
 ```
 
-A handle (`administrator`, `member`, or any other) names an account in the steps. The pack's own `cucumber.js` reads
-`<HANDLE>_EMAIL` and `<HANDLE>_PASSWORD` from the environment, so a password never sits in a file you commit.
+A handle (`administrator`, `member`, or any other) names an account in the steps. The passwords come from the
+environment, so they never sit in a file you commit:
+
+```bash
+ADMINISTRATOR_PASSWORD=… MEMBER_PASSWORD=… npx cucumber-js
+```
 
 ## Quick start
+
+Save it as `tests/features/doubler.feature` and run `npx cucumber-js`:
 
 ```gherkin
 Feature: A webhook flow that doubles a value
