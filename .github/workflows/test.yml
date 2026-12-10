@@ -1,0 +1,132 @@
+name: Test
+
+on:
+  push:
+    branches:
+      - 2.0.x
+  pull_request:
+    branches:
+      - 2.0.x
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The runs of a pull request share a group, so a newer push cancels the run
+# it supersedes. Every other run (a push to 2.0.x, a run started by hand)
+# gets a group of its own: it is never queued behind another run, and never
+# cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  demo:
+    # The Community Edition of the latest release, by digest (the official image: the app and its
+    # worker in one container), with PostgreSQL beside it, both capped (.github/scripts/build-demo.sh). The accounts'
+    # password is made in the job, into a file only the job reads.
+    # On each line and Node.js: the suite twice (it leaves the demo as it found it) and the assertions that must fail.
+    name: activepieces-steps on ${{ matrix.line }}, Node.js ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        line: ['0.94.0-hotfix.1']
+        node: ['24', '26']
+    env:
+      HEADLESS: 'true'
+      FORCE_COLOR: '1'
+      LINE: ${{ matrix.line }}
+      LAUNCH_URL: http://127.0.0.1:8792
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check the JSDoc examples and feature steps against the step regexes
+        run: npm run test:examples
+
+      - name: Check that no step types a password through an action
+        run: npm run test:secrets
+
+      - name: Check that a feature named on the command line runs alone
+        run: npm run test:paths
+
+      - name: Run cucumber-js dry-run (ambiguity / undefined step check)
+        run: npx cucumber-js --dry-run
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Build the demo
+        run: |
+          umask 077
+          printf 'Ws.%s' "$(openssl rand -hex 12)" > "${RUNNER_TEMP}/activepieces-password"
+          ACTIVEPIECES_DEMO_PASSWORD_FILE="${RUNNER_TEMP}/activepieces-password" bash .github/scripts/build-demo.sh "${LINE}"
+
+      # The headless browser's memory, sampled through the suites (the sum of its processes), for the README's peaks.
+      - name: Sample the test browser's memory
+        run: |
+          nohup bash -c 'peak=0; while :; do s=$(ps -eo rss=,args= | awk "/ms-playwright/ && /chrom/ && /headless/ {t+=\$1} END {print t+0}"); [ "$s" -gt "$peak" ] && peak=$s && echo "$peak" > "${RUNNER_TEMP}/browser-peak"; sleep 0.5; done' > /dev/null 2>&1 &
+
+      - name: Run the test suite
+        env:
+          REPORT_NAME: cucumber_report-${{ matrix.line }}-node${{ matrix.node }}
+          WEBSHIP_REPORT_NAME: activepieces-steps, ${{ matrix.line }}, Node.js ${{ matrix.node }}
+        run: |
+          ADMINISTRATOR_PASSWORD="$(cat "${RUNNER_TEMP}/activepieces-password")" MEMBER_PASSWORD="$(cat "${RUNNER_TEMP}/activepieces-password")" npx cucumber-js
+
+      - name: Run it again (it leaves the demo as it found it)
+        env:
+          REPORT_NAME: cucumber_report-${{ matrix.line }}-node${{ matrix.node }}-again
+          WEBSHIP_REPORT_NAME: activepieces-steps, ${{ matrix.line }}, Node.js ${{ matrix.node }}, again
+        run: |
+          ADMINISTRATOR_PASSWORD="$(cat "${RUNNER_TEMP}/activepieces-password")" MEMBER_PASSWORD="$(cat "${RUNNER_TEMP}/activepieces-password")" npx cucumber-js
+
+      - name: Run the assertions that must fail
+        run: |
+          ADMINISTRATOR_PASSWORD="$(cat "${RUNNER_TEMP}/activepieces-password")" MEMBER_PASSWORD="$(cat "${RUNNER_TEMP}/activepieces-password")" npm run test:must-fail
+
+      # memory.peak of the demo's containers (their cgroups) after the suites and the must-fail runs, and the browser's.
+      - name: Memory peaks
+        if: always()
+        run: |
+          for c in "activepieces-steps-${LINE//./-}" "activepieces-steps-${LINE//./-}-db" ; do
+            echo "${c}: memory.peak $(( $(docker exec "${c}" cat /sys/fs/cgroup/memory.peak 2> /dev/null || echo 0) / 1048576 )) MiB of $(( $(docker exec "${c}" cat /sys/fs/cgroup/memory.max 2> /dev/null || echo 0) / 1048576 )) MiB, oom_kill $(docker exec "${c}" sh -c 'grep oom_kill /sys/fs/cgroup/memory.events | head -1' 2> /dev/null)"
+          done
+          echo "the test browser: peak $(( $(cat "${RUNNER_TEMP}/browser-peak" 2> /dev/null || echo 0) / 1024 )) MiB"
+
+      # The platform's log can carry session tokens (JWTs): masked here.
+      - name: The demo's logs
+        if: failure()
+        run: docker logs --tail 150 "activepieces-steps-${LINE//./-}" 2>&1 | sed -E "s/eyJ[A-Za-z0-9._-]+/…/g" || true
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cucumber-report-${{ matrix.line }}-node${{ matrix.node }}
+          path: tests/reports/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Upload failure screenshots and videos
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-screenshots-${{ matrix.line }}-node${{ matrix.node }}
+          # The pictures only: a capture's HTML holds what the page's fields held.
+          path: |
+            screenshots/*.png
+            videos/
+          retention-days: 14
+          if-no-files-found: ignore
