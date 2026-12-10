@@ -5,13 +5,12 @@
 # The first account signed up is the platform's administrator; the member joins by an invitation the administrator
 # makes. Their passwords come from a file only you can read (one line), never from a command line; without one, the
 # demo password of cucumber.js is used: the demo answers on 127.0.0.1 only.
-#   [ACTIVEPIECES_DEMO_PASSWORD_FILE=…] bash .github/scripts/build-demo.sh <line>   (0.94.0-hotfix.1, 0.93.0)
+#   [ACTIVEPIECES_DEMO_PASSWORD_FILE=…] bash .github/scripts/build-demo.sh <line>   (0.94.0-hotfix.1)
 set -uo pipefail
 LINE="${1:-0.94.0-hotfix.1}"
 case "${LINE}" in
   0.94.0-hotfix.1) IMAGE='ghcr.io/activepieces/activepieces@sha256:a5c27a6de7f3de4ba0192f43a0e6860f83254fb43b2bf5ab83965c44cc97d132' ;;
-  0.93.0) IMAGE='ghcr.io/activepieces/activepieces@sha256:151c2a4326c30a6a8086297136644da9b58072212c35bca7c87dcb5724e7d687' ;;
-  *) echo "No line ${LINE}: the demo has 0.94.0-hotfix.1 and 0.93.0." ; exit 1 ;;
+  *) echo "No line ${LINE}: the demo has 0.94.0-hotfix.1." ; exit 1 ;;
 esac
 PG='docker.io/library/postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73'   # 17.12-alpine
 PORT="${ACTIVEPIECES_DEMO_PORT:-8792}"

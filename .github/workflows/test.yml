@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   demo:
-    # The Community Edition of the latest release and of the one before, by digest (the official image: the app and its
+    # The Community Edition of the latest release, by digest (the official image: the app and its
     # worker in one container), with PostgreSQL beside it, both capped (.github/scripts/build-demo.sh). The accounts'
     # password is made in the job, into a file only the job reads.
     # On each line and Node.js: the suite twice (it leaves the demo as it found it) and the assertions that must fail.
@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        line: ['0.94.0-hotfix.1', '0.93.0']
+        line: ['0.94.0-hotfix.1']
         node: ['24', '26']
     env:
       HEADLESS: 'true'

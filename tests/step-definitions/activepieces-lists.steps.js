@@ -40,6 +40,34 @@ async function withVersions(world, trigger) {
 }
 
 /**
+ * Rename through a dialog: wait for its field to show the old name (the dialog fills it in a moment after it opens),
+ * type the new one, check it is there, and press the dialog's button; a press that sends nothing is made again.
+ */
+async function renameInDialog(world, dialog, from, to, button, saveRequest, what) {
+  const page = world.page;
+  const field = dialog.getByRole('textbox').first();
+  await field.waitFor({ timeout: ap.WAIT.element });
+  await field.evaluate((el, old) => new Promise((resolve) => {
+    const started = Date.now();
+    const check = () => (el.value === old || Date.now() - started > 5000 ? resolve() : setTimeout(check, 100));
+    check();
+  }), from);
+  let res = null;
+  for (let attempt = 1; attempt <= 2 && !res; attempt += 1) {
+    await field.fill(to);
+    const value = await field.inputValue();
+    if (value !== to) throw ap.failure(page, `The ${what}'s new name did not take: its field shows "${value}".`, { hint: 'The dialog may have filled its field again: try once more.' });
+    const save = page.waitForResponse(saveRequest, { timeout: attempt < 2 ? 10000 : ap.WAIT.request }).catch(() => null);
+    await dialog.getByRole('button', { name: button, exact: true }).click();
+    res = await save;
+    if (!res && !(await dialog.isVisible().catch(() => false))) break;
+  }
+  if (!res) throw ap.failure(page, `The platform was not asked to rename the ${what}: the dialog's "${button}" sent nothing.`, { hint: 'Check that the new name is allowed (not empty, not taken).' });
+  if (!res.ok()) throw ap.failure(page, `The platform did not rename the ${what} (it answered ${res.status()}).`, { hint: `Check that the account may change ${what}s.` });
+  await dialog.waitFor({ state: 'hidden', timeout: ap.WAIT.element }).catch(() => {});
+}
+
+/**
  * Import a flow from a file the "Export" of a flow's menu wrote (relative to the project, or to this pack's
  * tests/fixtures/), name it, and publish it, through the platform's API as the administrator: data a scenario needs
  * but does not test. The flow is removed at the scenario's end.
@@ -130,11 +158,7 @@ When(/^I rename the flow "([^"]+)" to "([^"]+)"$/, async function (from, to) {
   await target.getByRole('button', { name: 'Actions' }).click();
   await page.getByRole('menuitem', { name: 'Rename' }).click();
   const dialog = page.getByRole('dialog', { name: 'Rename' });
-  await dialog.getByRole('textbox').fill(to);
-  const save = page.waitForResponse((r) => r.request().method() === 'POST' && /^\/api\/v1\/flows\/[^/]+$/.test(new URL(r.url()).pathname), { timeout: ap.WAIT.request });
-  await dialog.getByRole('button', { name: 'Rename' }).click();
-  const res = await save;
-  if (!res.ok()) throw ap.failure(page, `The platform did not rename the flow (it answered ${res.status()}).`, { hint: 'Check that the account may change flows.' });
+  await renameInDialog(this, dialog, from, to, 'Rename', (r) => r.request().method() === 'POST' && /^\/api\/v1\/flows\/[^/]+$/.test(new URL(r.url()).pathname), 'flow');
 });
 
 /**
@@ -363,11 +387,7 @@ When(/^I rename the connection "([^"]+)" to "([^"]+)"$/, async function (from, t
   await target.first().waitFor({ timeout: ap.WAIT.element }).catch(() => { throw ap.failure(page, `There is no connection "${from}".`, { hint: 'Check its name.' }); });
   await target.getByTestId('connection-rename').click();
   const dialog = page.getByRole('dialog', { name: 'Rename Connection' });
-  await dialog.getByRole('textbox').fill(to);
-  const save = page.waitForResponse((r) => r.request().method() === 'POST' && /^\/api\/v1\/app-connections\/[^/]+$/.test(new URL(r.url()).pathname), { timeout: ap.WAIT.request });
-  await dialog.getByRole('button', { name: 'Rename', exact: true }).click();
-  const res = await save;
-  if (!res.ok()) throw ap.failure(page, `The platform did not rename the connection (it answered ${res.status()}).`, { hint: 'Check that the account may change connections.' });
+  await renameInDialog(this, dialog, from, to, 'Rename', (r) => r.request().method() === 'POST' && /^\/api\/v1\/app-connections\/[^/]+$/.test(new URL(r.url()).pathname), 'connection');
 });
 
 /**

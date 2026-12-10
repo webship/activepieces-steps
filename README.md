@@ -40,8 +40,16 @@ No step phrase names the platform: a scenario reads `When I create a flow named 
 - Node.js 24 or newer.
 - webship-js 2.0.20 or newer.
 - An Activepieces **Community Edition** platform and two accounts on it: its administrator (the first account signed
-  up) and a member. The pack is proven on **0.94.0-hotfix.1** (the latest release, 2026-12-01) and **0.93.0**, from
-  the official image `ghcr.io/activepieces/activepieces` by digest, with PostgreSQL 17.
+  up) and a member. The pack is proven on **0.94.0-hotfix.1** (the latest release, 2026-12-01), from the official image
+  `ghcr.io/activepieces/activepieces` by digest, with PostgreSQL 17.
+
+### Releases
+
+Activepieces releases often, and its pages change with it: 0.93.0 (2026-11) has another sign-in message, another
+automations list and another canvas, and most of the suite fails there. The pack follows the latest release. To take
+a newer one: read its digest (`docker buildx imagetools inspect ghcr.io/activepieces/activepieces:<release>`), put it
+in `.github/scripts/build-demo.sh` and the CI matrix, and run the suite on it: the pull request is green when the
+steps hold on the new release.
 
 ### Community Edition only
 
@@ -287,7 +295,7 @@ npx cucumber-js           # the suite (the demo up)
 npm run test:must-fail    # the assertions that must fail, each with its message and a hint, and the leak scan
 ```
 
-CI runs all of them on 0.94.0-hotfix.1 and 0.93.0, on Node.js 24 and 26.
+CI runs all of them on 0.94.0-hotfix.1, on Node.js 24 and 26.
 
 ## License
 
