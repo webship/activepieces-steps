@@ -5,9 +5,12 @@
   "files": [
     "tests/step-definitions/",
     "tests/features/",
+    "tests/fixtures/",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE",
-    "assets/logo.svg"
+    "assets/logo.svg",
+    "assets/logo-dark.svg"
   ],
   "keywords": [
     "webship-js",
@@ -46,5 +49,19 @@
   },
   "overrides": {
     "@cucumber/cucumber": "^12"
+  },
+  "scripts": {
+    "test": "cucumber-js --config cucumber.js",
+    "test:dry": "cucumber-js --config cucumber.js --dry-run",
+    "test:examples": "node tests/check-examples.js",
+    "test:paths": "node tests/check-paths.js",
+    "test:secrets": "node tests/check-secrets.js",
+    "test:must-fail": "node tests/check-must-fail.js",
+    "test:chromium": "BROWSER=chromium cucumber-js --config cucumber.js",
+    "test:firefox": "BROWSER=firefox cucumber-js --config cucumber.js",
+    "test:headed": "HEADLESS=false cucumber-js --config cucumber.js",
+    "generate-reports": "generate-reports",
+    "demo:build": "bash .github/scripts/build-demo.sh",
+    "demo:remove": "bash .github/scripts/remove-demo.sh"
   }
 }

@@ -1,0 +1,16 @@
+# Changelog
+
+All notable changes on the `2.0.x` branch of `@webship-js/activepieces-steps`, newest first.
+The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [2.0.0] - 2026-12-10
+
+### Added
+
+- feat: [#1](https://github.com/webship/activepieces-steps/issues/1) Add step definitions for Activepieces: sign-in and sign-up, the flow builder, the automations list, runs and the run log, connections and the platform's users ([#2](https://github.com/webship/activepieces-steps/pull/2))
+
+[Unreleased]: https://github.com/webship/activepieces-steps/compare/v2.0.0...2.0.x
+[2.0.0]: https://github.com/webship/activepieces-steps/releases/tag/v2.0.0
