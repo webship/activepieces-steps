@@ -6,6 +6,12 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-12
+
+### Added
+
+- A Sponsor section in the README and a funding link in package.json (#5).
+
 ## [2.0.1] - 2026-12-10
 
 ### Fixed
