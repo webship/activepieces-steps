@@ -1,6 +1,6 @@
 {
   "name": "@webship-js/activepieces-steps",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Cucumber step definitions for Activepieces Community Edition, a pack for webship-js (Playwright and Cucumber).",
   "files": [
     "tests/step-definitions/",
@@ -25,6 +25,10 @@
     "e2e-testing"
   ],
   "author": "Webship.co",
+  "funding": {
+    "type": "individual",
+    "url": "https://webship.co/sponsor"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
