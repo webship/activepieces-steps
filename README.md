@@ -1,5 +1,9 @@
 # activepieces-steps
 
+<!-- links:start -->
+**Links:** [npm](https://www.npmjs.com/package/@webship-js/activepieces-steps) · [GitHub](https://github.com/webship/activepieces-steps) · [Issues](https://github.com/webship/activepieces-steps/issues) · [Changelog](https://github.com/webship/activepieces-steps/blob/2.0.x/CHANGELOG.md) · [Docs](https://webship.co/docs/webship-js/2.0.x/activepieces-step-definitions) · [Webship-js](https://webship.co/docs/webship-js/2.0.x)
+<!-- links:end -->
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/webship/activepieces-steps/2.0.x/assets/logo-dark.svg">
@@ -93,6 +97,8 @@ environment, so they never sit in a file you commit:
 ```bash
 ADMINISTRATOR_PASSWORD=… MEMBER_PASSWORD=… npx cucumber-js
 ```
+
+In the [Webship Workspace](https://webship.co/docs/webship-workspace/1.0.x) (container-based, DDEV by default), the [`@webship.co/workspace-activepieces`](https://webship.co/docs/webship-workspace/1.0.x/plugins/activepieces) plugin builds a site and wires this pack into its tests: see [its Install section](https://github.com/webship/workspace-activepieces#install).
 
 ## Quick start
 
@@ -203,6 +209,17 @@ PostgreSQL is capped at 512 MB and stayed under 350 MB. Start it with 6 GB free.
 12 scenarios in `tests/features/`, 58 steps: the session (form sign-in and sign-out, a wrong password, sign-up refused
 two ways, a member's session), the builder's whole journey above, the automations list, runs and the run log,
 connections, and the platform's users. Run twice, it passes twice.
+
+## Users and roles
+
+The accounts this suite signs in as, each with a real role of Activepieces (the build makes them with its own tools).
+
+| User | Role in Activepieces | What they can do |
+| --- | --- | --- |
+| `administrator` | platform admin (first account) | Everything |
+| `member` | project member (invited) | Builds and runs flows |
+
+Roles as Activepieces documents them: https://github.com/activepieces/activepieces/blob/main/brain/knowledge/platform-editions-ee/ee-projects-rbac.md
 
 ## Settings
 
