@@ -6,6 +6,13 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-17
+
+### Changed
+
+- The README: a Links block under the title and one Install section (#7).
+- The README gets a "Users and roles" section: each test user with its real role on the platform.
+
 ## [2.0.2] - 2026-12-12
 
 ### Added
