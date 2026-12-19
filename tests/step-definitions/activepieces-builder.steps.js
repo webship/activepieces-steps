@@ -20,6 +20,15 @@ function stepName(number) {
 }
 
 /** The side panel of the open step. */
+/** Wait for a button to become enabled (a form of the side panel saved), up to the time of an element. */
+async function expectEnabled(page, button) {
+  const deadline = Date.now() + ap.WAIT.element;
+  while (await button.isDisabled().catch(() => false)) {
+    if (Date.now() > deadline) throw ap.failure(page, 'The button stayed disabled.', { hint: 'A required input of the step is still empty: the side panel marks it with "*".' });
+    await page.waitForTimeout(200);
+  }
+}
+
 function sidebar(page) {
   return page.getByTestId('right-sidebar');
 }
@@ -221,7 +230,15 @@ When(/^I test the trigger with a call that has "([^"]+)" "([^"]*)"$/, { timeout:
   const flow = builder(this);
   const page = this.page;
   const url = await ap.webhookUrl(this, flow.flowId);
-  await page.getByTestId('test-trigger-button').click();
+  const test = page.getByTestId('test-trigger-button');
+  // A webhook trigger of the newer piece (0.3 on) asks for its authentication, and "Test Trigger" waits for an
+  // answer. The calls of this step carry none, so it is the open address ("None"), as the older piece had it.
+  const open = sidebar(page).getByText('Open URL', { exact: true });
+  if (await open.isVisible().catch(() => false) && await test.isDisabled().catch(() => false)) {
+    await open.click();
+    await expectEnabled(page, test);
+  }
+  await test.click();
   await page.getByRole('button', { name: 'Generate Sample Data' }).waitFor({ timeout: ap.WAIT.element }).catch(() => {});
   const sample = sidebar(page).getByRole('button', { name: `${key} ${value}` }).or(sidebar(page).getByRole('button', { name: `${key}: ${value}` })).first();
   const deadline = Date.now() + ap.WAIT.run;
