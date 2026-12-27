@@ -7,11 +7,12 @@ const fs = require('fs');
 const path = require('path');
 const { Given, When, Then } = require('@cucumber/cucumber');
 const ap = require('./activepieces-support');
+const { OWN_LENGTH, readUntil, fillLocator, clickLocator, gotoUrl } = require('webship-js/tests/step-definitions/webship');
 
 /** Open a page of the project of the signed-in account (the administrator's when none is signed in yet). */
 async function openProjectPage(world, tail) {
   if (!world.apSignedInAs) await ap.openSession(world, 'administrator');
-  await world.page.goto(await ap.projectPath(world, tail), { waitUntil: 'domcontentloaded' });
+  await gotoUrl(world.page, await ap.projectPath(world, tail));
 }
 
 /** A row of a list by the whole text of one of its cells. */
@@ -41,27 +42,20 @@ async function withVersions(world, trigger) {
 
 /**
  * Rename through a dialog: wait for its field to show the old name (the dialog fills it in a moment after it opens),
- * type the new one, check it is there, and press the dialog's button; a press that sends nothing is made again.
+ * fill in the new one (webship-js's fillLocator), check it is there, and press the dialog's button once.
  */
 async function renameInDialog(world, dialog, from, to, button, saveRequest, what) {
   const page = world.page;
   const field = dialog.getByRole('textbox').first();
   await field.waitFor({ timeout: ap.WAIT.element });
-  await field.evaluate((el, old) => new Promise((resolve) => {
-    const started = Date.now();
-    const check = () => (el.value === old || Date.now() - started > 5000 ? resolve() : setTimeout(check, 100));
-    check();
-  }), from);
-  let res = null;
-  for (let attempt = 1; attempt <= 2 && !res; attempt += 1) {
-    await field.fill(to);
-    const value = await field.inputValue();
-    if (value !== to) throw ap.failure(page, `The ${what}'s new name did not take: its field shows "${value}".`, { hint: 'The dialog may have filled its field again: try once more.' });
-    const save = page.waitForResponse(saveRequest, { timeout: attempt < 2 ? 10000 : ap.WAIT.request }).catch(() => null);
-    await dialog.getByRole('button', { name: button, exact: true }).click();
-    res = await save;
-    if (!res && !(await dialog.isVisible().catch(() => false))) break;
-  }
+  // The dialog fills its field in a moment: webship-js's readUntil waits (the lookup length) for the old name.
+  await readUntil(world, () => field.inputValue(), (value) => value === from, ap.WAIT.lookup);
+  await fillLocator(page, field, to, `the ${what}'s name`);
+  const value = await field.inputValue();
+  if (value !== to) throw ap.failure(page, `The ${what}'s new name did not take: its field shows "${value}".`, { hint: 'The dialog may have filled its field again: try once more.' });
+  const save = page.waitForResponse(saveRequest, { timeout: ap.WAIT.request }).catch(() => null);
+  await clickLocator(page, dialog.getByRole('button', { name: button, exact: true }), `"${button}"`, { world });
+  const res = await save;
   if (!res) throw ap.failure(page, `The platform was not asked to rename the ${what}: the dialog's "${button}" sent nothing.`, { hint: 'Check that the new name is allowed (not empty, not taken).' });
   if (!res.ok()) throw ap.failure(page, `The platform did not rename the ${what} (it answered ${res.status()}).`, { hint: `Check that the account may change ${what}s.` });
   await dialog.waitFor({ state: 'hidden', timeout: ap.WAIT.element }).catch(() => {});
@@ -78,7 +72,7 @@ async function renameInDialog(world, dialog, from, to, button, saveRequest, what
  * Example #4: Given the flow "Nightly Echo" is imported from "fixtures/echo-flow.json" and published
  * Example #5: When the flow "Second Echo" is imported from "tests/fixtures/echo-flow.json" and published
  */
-Given(/^the flow "([^"]+)" is imported from "([^"]+)" and published$/, { timeout: ap.WAIT.step }, async function (name, file) {
+Given(/^the flow "([^"]+)" is imported from "([^"]+)" and published$/, OWN_LENGTH, ap.long(async function (name, file) {
   const candidates = [path.resolve(process.cwd(), file), path.resolve(__dirname, '..', 'fixtures', path.basename(file))];
   const found = candidates.find((f) => fs.existsSync(f));
   if (!found) throw ap.friendly({ message: `The flow file "${file}" was not found.`, hint: `Looked at ${candidates.join(' and ')}.` });
@@ -95,7 +89,7 @@ Given(/^the flow "([^"]+)" is imported from "([^"]+)" and published$/, { timeout
   await ap.apiOk(this, 'POST', `/api/v1/flows/${flow.id}`, { type: 'IMPORT_FLOW', request: { displayName: name, trigger, schemaVersion: source.schemaVersion || (flow.version && flow.version.schemaVersion) || null, notes: null } });
   await ap.apiOk(this, 'POST', `/api/v1/flows/${flow.id}`, { type: 'LOCK_AND_PUBLISH', request: {} });
   this.apBuilder = { flowId: flow.id, name };
-});
+}));
 
 /**
  * Call a published flow's webhook (its address and "/sync") with a query parameter, so it runs once, and keep its
@@ -107,17 +101,14 @@ Given(/^the flow "([^"]+)" is imported from "([^"]+)" and published$/, { timeout
  * Example #4: Given I call the webhook of the flow "Nightly Echo" with "value" "1"
  * Example #5: When I call the webhook of the flow "Second Echo" with "city" "Amman"
  */
-When(/^I call the webhook of the flow "([^"]+)" with "([^"]+)" "([^"]*)"$/, { timeout: ap.WAIT.step }, async function (name, key, value) {
+When(/^I call the webhook of the flow "([^"]+)" with "([^"]+)" "([^"]*)"$/, OWN_LENGTH, ap.long(async function (name, key, value) {
   const flow = await ap.flowNamed(this, name);
   const url = `${await ap.webhookUrl(this, flow.id)}/sync?${new URLSearchParams({ [key]: value })}`;
-  const deadline = Date.now() + ap.WAIT.run;
-  for (;;) {
-    const res = await this.page.request.get(url, { failOnStatusCode: false, timeout: ap.WAIT.request }).catch(() => null);
-    if (res && res.status() === 200) { this.apWebhookAnswer = await res.text(); return; }
-    if (Date.now() > deadline) throw ap.failure(this.page, `The webhook of the flow "${name}" did not answer 200 (last: ${res ? res.status() : 'no answer'}).`, { hint: 'Check that the flow is published and ends with a Return Response step.' });
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-});
+  // webship-js's readUntil calls again until the webhook answers 200, within the pack's run length.
+  const res = await readUntil(this, () => this.page.request.get(url, { failOnStatusCode: false, timeout: ap.WAIT.request }), (r) => r && r.status() === 200, ap.WAIT.run);
+  if (res && res.status() === 200) { this.apWebhookAnswer = await res.text(); return; }
+  throw ap.failure(this.page, `The webhook of the flow "${name}" did not answer 200 (last: ${res ? res.status() : 'no answer'}).`, { hint: 'Check that the flow is published and ends with a Return Response step.' });
+}));
 
 /**
  * The automations list shows a flow by its whole name (the list searched for it, so other flows never hide it).
@@ -194,22 +185,21 @@ When(/^I delete the flow "([^"]+)"$/, async function (name) {
  * Example #4: But the latest run of the flow "Webship Doubler" should be "Succeeded"
  * Example #5: Then the latest run of the flow "Nightly Echo" should be "Running"
  */
-Then(/^the latest run of the flow "([^"]+)" should be "([^"]+)"$/, { timeout: ap.WAIT.step }, async function (name, status) {
+Then(/^the latest run of the flow "([^"]+)" should be "([^"]+)"$/, OWN_LENGTH, ap.long(async function (name, status) {
   const page = this.page;
   const flow = await ap.flowNamed(this, name);
-  const deadline = Date.now() + ap.WAIT.run;
-  let seen = '';
-  for (;;) {
+  // The runs list is read again (the page opened again, its latest row waited for the lookup length) until the run
+  // has the status: webship-js's readUntil, within the pack's run length.
+  const read = async () => {
     await openProjectPage(this, `runs?${new URLSearchParams({ flowId: flow.id })}`);
     const latest = page.getByRole('row').filter({ hasText: name }).first();
-    if (await latest.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
-      seen = (await latest.innerText()).replace(/\s+/g, ' ').trim();
-      if (seen.includes(status)) { this.apRunFlow = flow; return; }
-    }
-    if (Date.now() > deadline) break;
-  }
+    await latest.waitFor({ timeout: ap.WAIT.lookup });
+    return (await latest.innerText()).replace(/\s+/g, ' ').trim();
+  };
+  const seen = (await readUntil(this, read, (text) => text.includes(status), ap.WAIT.run)) || '';
+  if (seen.includes(status)) { this.apRunFlow = flow; return; }
   throw ap.failure(page, `The latest run of the flow "${name}" is not "${status}".`, { found: seen ? `"${seen}"` : 'no run listed', hint: 'A run is listed once the flow has been called; check the flow\'s trigger.' });
-});
+}));
 
 /**
  * Open the latest run of a flow from the runs list: its log opens on the canvas, each step marked.
@@ -220,7 +210,7 @@ Then(/^the latest run of the flow "([^"]+)" should be "([^"]+)"$/, { timeout: ap
  * Example #4: Given I open the latest run of the flow "Webship Doubler"
  * Example #5: When I open the latest run of the flow "Nightly Echo"
  */
-When(/^I open the latest run of the flow "([^"]+)"$/, { timeout: ap.WAIT.step }, async function (name) {
+When(/^I open the latest run of the flow "([^"]+)"$/, OWN_LENGTH, ap.long(async function (name) {
   const page = this.page;
   const flow = await ap.flowNamed(this, name);
   await openProjectPage(this, `runs?${new URLSearchParams({ flowId: flow.id })}`);
@@ -228,7 +218,7 @@ When(/^I open the latest run of the flow "([^"]+)"$/, { timeout: ap.WAIT.step },
   await latest.waitFor({ timeout: ap.WAIT.element }).catch(() => { throw ap.failure(page, `The flow "${name}" has no run in the runs list.`, { hint: 'Call the flow first.' }); });
   await latest.click();
   await page.waitForURL(/\/runs\/[^/?#]+/, { timeout: ap.WAIT.element });
-});
+}));
 
 /**
  * The open run's log says how the run ended ("Run Succeeded", "Run Failed").
@@ -239,11 +229,11 @@ When(/^I open the latest run of the flow "([^"]+)"$/, { timeout: ap.WAIT.step },
  * Example #4: But the run log should say "Run Succeeded"
  * Example #5: Then the run log should say "Run Failed"
  */
-Then(/^the run log should say "(Run Succeeded|Run Failed)"$/, { timeout: ap.WAIT.step }, async function (status) {
+Then(/^the run log should say "(Run Succeeded|Run Failed)"$/, OWN_LENGTH, ap.long(async function (status) {
   const page = this.page;
   const shown = await page.getByText(status, { exact: true }).first().waitFor({ timeout: ap.WAIT.run }).then(() => true, () => false);
   if (!shown) throw ap.failure(page, `The run log does not say "${status}".`, { hint: 'Open a run first ("When I open the latest run of the flow …").' });
-});
+}));
 
 /**
  * The open run's log shows a step, by its number and name as the canvas shows it ("2. Return Response"); opened, its
@@ -263,13 +253,9 @@ Then(/^step (\d+) of the run log should show "([^"]+)" "([^"]*)"$/, async functi
   await node.click();
   const panel = page.getByTestId('right-sidebar');
   const pattern = new RegExp(`${ap.escape(key)}:?\\s*"?${ap.escape(value)}"?`);
-  const deadline = Date.now() + ap.WAIT.element;
-  let text = '';
-  while (Date.now() < deadline) {
-    text = await panel.innerText().catch(() => '');
-    if (pattern.test(text)) return;
-    await new Promise((r) => setTimeout(r, 500));
-  }
+  // webship-js's readUntil reads the side panel again until it shows the value, within the step length.
+  const text = (await readUntil(this, () => panel.innerText(), (t) => pattern.test(t), ap.WAIT.element)) || '';
+  if (pattern.test(text)) return;
   throw ap.failure(page, `Step ${number} of the run log does not show "${key}" "${value}".`, { found: ap.hide(this, text.replace(/\s+/g, ' ').slice(0, 200)), hint: 'Read the step\'s input and output in the side panel.' });
 });
 
@@ -288,6 +274,7 @@ When(/^I create a "([^"]+)" connection named "([^"]+)" with the "([^"]+)" "([^"]
   ap.remember(this, value);
   const page = this.page;
   const dialog = await openConnectDialog(this, piece, name);
+  // A value setter, kept on purpose: webship-js has no fill yet that keeps a secret out of a trace (see setPassword).
   await dialog.getByLabel(field).evaluate((input, v) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, v);
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -426,7 +413,7 @@ When(/^I delete the connection "([^"]+)"$/, async function (name) {
 Then(/^the platform's users should list "([^"]+)" as "([^"]+)"$/, async function (email, role) {
   const page = this.page;
   if (!this.apSignedInAs) await ap.openSession(this, 'administrator');
-  await page.goto(`${ap.base(this)}/platform/users`, { waitUntil: 'domcontentloaded' });
+  await gotoUrl(page, `${ap.base(this)}/platform/users`);
   const target = page.getByRole('row').filter({ hasText: email }).first();
   const shown = await target.waitFor({ timeout: ap.WAIT.element }).then(() => true, () => false);
   const text = shown ? (await target.innerText()).replace(/\s+/g, ' ') : '';
@@ -447,7 +434,7 @@ Then(/^the platform's users should list "([^"]+)" as "([^"]+)"$/, async function
  */
 Then(/^the platform admin should be closed to me$/, async function () {
   const page = this.page;
-  await page.goto(`${ap.base(this)}/platform/users`, { waitUntil: 'domcontentloaded' });
+  await gotoUrl(page, `${ap.base(this)}/platform/users`);
   const sentAway = await page.waitForURL((u) => !u.pathname.startsWith('/platform'), { timeout: ap.WAIT.element }).then(() => true, () => false);
   const users = await page.getByRole('row').filter({ hasText: '@' }).count();
   if (!sentAway || users) {

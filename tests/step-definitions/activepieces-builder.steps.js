@@ -10,6 +10,7 @@
 
 const { When, Then } = require('@cucumber/cucumber');
 const ap = require('./activepieces-support');
+const { OWN_LENGTH, readUntil, clickLocator, smartSettle, gotoUrl } = require('webship-js/tests/step-definitions/webship');
 
 const FLOW_SAVE = /^\/api\/v1\/flows\/[^/]+$/;
 
@@ -22,11 +23,9 @@ function stepName(number) {
 /** The side panel of the open step. */
 /** Wait for a button to become enabled (a form of the side panel saved), up to the time of an element. */
 async function expectEnabled(page, button) {
-  const deadline = Date.now() + ap.WAIT.element;
-  while (await button.isDisabled().catch(() => false)) {
-    if (Date.now() > deadline) throw ap.failure(page, 'The button stayed disabled.', { hint: 'A required input of the step is still empty: the side panel marks it with "*".' });
-    await page.waitForTimeout(200);
-  }
+  // webship-js's readUntil reads the button again until it is enabled, within the step length (no sleep).
+  const disabled = await readUntil(ap.world(), () => button.isDisabled(), (d) => d === false, ap.WAIT.element);
+  if (disabled !== false) throw ap.failure(page, 'The button stayed disabled.', { hint: 'A required input of the step is still empty: the side panel marks it with "*".' });
 }
 
 function sidebar(page) {
@@ -67,7 +66,7 @@ async function pick(world, piece, item) {
   const choice = page.getByTestId(`action-or-trigger-${item}`).first();
   // A search lists the matching triggers and actions at once for most pieces; for others (and the built-in Code,
   // Router and Loop) it lists the piece, whose entry shows them.
-  let found = await choice.waitFor({ timeout: 5000 }).then(() => true, () => false);
+  let found = await choice.waitFor({ timeout: ap.WAIT.lookup }).then(() => true, () => false);
   if (!found) {
     const entry = page.getByRole('dialog').getByTestId(piece).first();
     if (await entry.isVisible().catch(() => false)) await entry.click();
@@ -91,27 +90,24 @@ async function pick(world, piece, item) {
  * Example #4: Given I create a flow named "Webship Echo"
  * Example #5: When I create a flow named "A flow with spaces"
  */
-When(/^I create a flow named "([^"]+)"$/, { timeout: ap.WAIT.step }, async function (name) {
+When(/^I create a flow named "([^"]+)"$/, OWN_LENGTH, ap.long(async function (name) {
   const page = this.page;
   if (!this.apSignedInAs) await ap.openSession(this, 'administrator');
-  await page.goto(await ap.projectPath(this, 'automations'), { waitUntil: 'domcontentloaded' });
+  await gotoUrl(page, await ap.projectPath(this, 'automations'));
   const scratch = page.getByRole('button', { name: 'Start from scratch' }).first();
   const createNew = page.getByRole('button', { name: 'Create New' });
   await scratch.or(createNew).first().waitFor({ timeout: ap.WAIT.element });
-  // The page can show its buttons a moment before it answers them: a click that makes no flow is made again.
-  let res = null;
-  for (let attempt = 1; attempt <= 3 && !res; attempt += 1) {
-    const created = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/flows', { timeout: attempt < 3 ? 8000 : ap.WAIT.request }).catch(() => null);
-    // The list renders its buttons again while it loads: a click on a button that went away is made again.
-    if (await createNew.isVisible()) {
-      await createNew.click({ timeout: 8000 })
-        .then(() => page.getByRole('menuitem', { name: 'New Flow' }).click({ timeout: 8000 }))
-        .catch(() => page.keyboard.press('Escape'));
-    } else {
-      await scratch.click({ timeout: 8000 }).catch(() => {});
-    }
-    res = await created;
+  // The page can show its buttons a moment before it answers them, and the list renders them again while it loads:
+  // the page settles first (webship-js's smartSettle, within the lookup length), then one click as a person makes it.
+  await smartSettle(page, ap.WAIT.lookup);
+  const created = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/flows', { timeout: ap.WAIT.request }).catch(() => null);
+  if (await createNew.isVisible()) {
+    await clickLocator(page, createNew, '"Create New"', { world: this });
+    await clickLocator(page, page.getByRole('menuitem', { name: 'New Flow' }), '"New Flow"', { world: this });
+  } else {
+    await clickLocator(page, scratch, '"Start from scratch"', { world: this });
   }
+  const res = await created;
   if (!res) throw ap.failure(page, 'The platform made no flow: "Start from scratch" (or "Create New" > "New Flow") sent nothing.', { hint: 'Check that the account may make flows in its project.' });
   const flow = await res.json().catch(() => ({}));
   if (!res.ok() || !flow.id) throw ap.failure(page, `The platform did not make the flow (it answered ${res.status()}).`, { hint: 'Check that the account may make flows in its project.' });
@@ -126,7 +122,7 @@ When(/^I create a flow named "([^"]+)"$/, { timeout: ap.WAIT.step }, async funct
   await page.keyboard.press('Enter');
   await save;
   await breadcrumb.getByText(name, { exact: true }).waitFor({ timeout: ap.WAIT.element });
-});
+}));
 
 /**
  * Choose the flow's trigger: click step 1 of the canvas, search the piece, and pick its trigger.
@@ -137,13 +133,13 @@ When(/^I create a flow named "([^"]+)"$/, { timeout: ap.WAIT.step }, async funct
  * Example #4: Given I choose the "Manual Trigger" trigger of "Manual Trigger"
  * Example #5: When I choose the "Every Hour" trigger of "Schedule"
  */
-When(/^I choose the "([^"]+)" trigger of "([^"]+)"$/, { timeout: ap.WAIT.step }, async function (trigger, piece) {
+When(/^I choose the "([^"]+)" trigger of "([^"]+)"$/, OWN_LENGTH, ap.long(async function (trigger, piece) {
   builder(this);
   const page = this.page;
   await page.getByTestId('rf__node-trigger').click();
   await pick(this, piece, trigger);
   await sidebar(page).waitFor({ timeout: ap.WAIT.element });
-});
+}));
 
 /**
  * Add an action after a step of the canvas: the "+" after it, the piece searched, and its action picked. The new
@@ -155,7 +151,7 @@ When(/^I choose the "([^"]+)" trigger of "([^"]+)"$/, { timeout: ap.WAIT.step },
  * Example #4: Given I add the "Send HTTP request" action of "HTTP" after step 1
  * Example #5: When I add the "Code" action of "Code" after step 3
  */
-When(/^I add the "([^"]+)" action of "([^"]+)" after step (\d+)$/, { timeout: ap.WAIT.step }, async function (action, piece, number) {
+When(/^I add the "([^"]+)" action of "([^"]+)" after step (\d+)$/, OWN_LENGTH, ap.long(async function (action, piece, number) {
   builder(this);
   const page = this.page;
   await page.getByRole('button', { name: 'Fit to view', exact: true }).click().catch(() => {});
@@ -164,7 +160,7 @@ When(/^I add the "([^"]+)" action of "([^"]+)" after step (\d+)$/, { timeout: ap
   if (!there) throw ap.failure(page, `There is no "+" after step ${number} on the canvas.`, { hint: 'Number the steps as the canvas does: 1 is the trigger, then 2, 3, … in order.' });
   await plus.click();
   await pick(this, piece, action);
-});
+}));
 
 /**
  * Give the open step an input of its own (the "Add Item" list of a Code step): a key, and a value that may name data
@@ -226,7 +222,7 @@ When(/^I set the JSON body of the step to:$/, async function (json) {
  * Example #4: Given I test the trigger with a call that has "value" "7"
  * Example #5: When I test the trigger with a call that has "city" "Amman"
  */
-When(/^I test the trigger with a call that has "([^"]+)" "([^"]*)"$/, { timeout: ap.WAIT.step }, async function (key, value) {
+When(/^I test the trigger with a call that has "([^"]+)" "([^"]*)"$/, OWN_LENGTH, ap.long(async function (key, value) {
   const flow = builder(this);
   const page = this.page;
   const url = await ap.webhookUrl(this, flow.flowId);
@@ -241,16 +237,17 @@ When(/^I test the trigger with a call that has "([^"]+)" "([^"]*)"$/, { timeout:
   await test.click();
   await page.getByRole('button', { name: 'Generate Sample Data' }).waitFor({ timeout: ap.WAIT.element }).catch(() => {});
   const sample = sidebar(page).getByRole('button', { name: `${key} ${value}` }).or(sidebar(page).getByRole('button', { name: `${key}: ${value}` })).first();
-  const deadline = Date.now() + ap.WAIT.run;
-  for (;;) {
+  // Call the trigger's test address, then look (the lookup length) for the sample: again until it shows, with
+  // webship-js's readUntil, within the pack's run length.
+  const call = async () => {
     await page.request.get(`${url}/test?${new URLSearchParams({ [key]: value })}`, { failOnStatusCode: false }).catch(() => null);
-    if (await sample.waitFor({ timeout: 5000 }).then(() => true, () => false)) break;
-    if (Date.now() > deadline) {
-      throw ap.failure(page, `The trigger shows no sample data with "${key}" "${value}" after calls to its test address.`, { hint: 'Check that the trigger is "Catch Webhook" and that the platform\'s webhook address (AP_FRONTEND_URL) answers from this machine.' });
-    }
+    return sample.waitFor({ timeout: ap.WAIT.lookup }).then(() => true, () => false);
+  };
+  if (!(await readUntil(this, call, Boolean, ap.WAIT.run))) {
+    throw ap.failure(page, `The trigger shows no sample data with "${key}" "${value}" after calls to its test address.`, { hint: 'Check that the trigger is "Catch Webhook" and that the platform\'s webhook address (AP_FRONTEND_URL) answers from this machine.' });
   }
   this.apBuilder.sample = { key, value };
-});
+}));
 
 /**
  * Test the open step: "Test Step", and its result in the panel ("Tested Successfully" or "Test Failed").
@@ -261,7 +258,7 @@ When(/^I test the trigger with a call that has "([^"]+)" "([^"]*)"$/, { timeout:
  * Example #4: Given I test the step
  * Example #5: When I test the step
  */
-When(/^I test the step$/, { timeout: ap.WAIT.step }, async function () {
+When(/^I test the step$/, OWN_LENGTH, ap.long(async function () {
   builder(this);
   const page = this.page;
   const started = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/sample-data/test-step', { timeout: ap.WAIT.request });
@@ -272,7 +269,7 @@ When(/^I test the step$/, { timeout: ap.WAIT.step }, async function () {
   const bad = sidebar(page).getByText('Test Failed');
   await ok.or(bad).first().waitFor({ timeout: ap.WAIT.run }).catch(() => {});
   this.apBuilder.stepTest = (await ok.isVisible()) ? 'succeeded' : ((await bad.isVisible()) ? 'failed' : 'no result');
-});
+}));
 
 /**
  * The step's test succeeded, and its output shows a key with a value.
@@ -310,7 +307,7 @@ Then(/^the step test should succeed with "([^"]+)" "([^"]*)"$/, async function (
  * Example #4: Given I test the whole flow
  * Example #5: When I test the whole flow
  */
-When(/^I test the whole flow$/, { timeout: ap.WAIT.step }, async function () {
+When(/^I test the whole flow$/, OWN_LENGTH, ap.long(async function () {
   builder(this);
   const page = this.page;
   await page.getByRole('button', { name: /^Test Flow/ }).click();
@@ -318,7 +315,7 @@ When(/^I test the whole flow$/, { timeout: ap.WAIT.step }, async function () {
   const bad = page.getByText('Run Failed');
   await ok.or(bad).first().waitFor({ timeout: ap.WAIT.run }).catch(() => {});
   this.apBuilder.flowTest = (await ok.isVisible()) ? 'Run Succeeded' : ((await bad.isVisible()) ? 'Run Failed' : 'no result');
-});
+}));
 
 /**
  * The flow's test run ended as named, then the builder goes back to editing ("Edit flow").
@@ -347,7 +344,7 @@ Then(/^the flow test should end with "(Run Succeeded|Run Failed)"$/, async funct
  * Example #4: Given I publish the flow
  * Example #5: When I publish the flow
  */
-When(/^I publish the flow$/, { timeout: ap.WAIT.step }, async function () {
+When(/^I publish the flow$/, OWN_LENGTH, ap.long(async function () {
   builder(this);
   const page = this.page;
   const button = page.getByRole('button', { name: 'Publish', exact: true });
@@ -356,7 +353,7 @@ When(/^I publish the flow$/, { timeout: ap.WAIT.step }, async function () {
   const res = await published;
   if (!res.ok()) throw ap.failure(page, `The platform did not publish the flow (it answered ${res.status()}).`, { hint: 'Every step must be valid: the canvas marks the one that is not.' });
   await button.waitFor({ state: 'hidden', timeout: ap.WAIT.run }).catch(() => {});
-});
+}));
 
 /**
  * Call the published flow's webhook and wait for its answer (the address and "/sync", which waits for a Return
@@ -369,25 +366,23 @@ When(/^I publish the flow$/, { timeout: ap.WAIT.step }, async function () {
  * Example #4: Then a call to the flow's webhook with "order" "1001" should answer "status" "received"
  * Example #5: But a call to the flow's webhook with "value" "1" should answer "doubled" "2"
  */
-Then(/^a call to the flow's webhook with "([^"]+)" "([^"]*)" should answer "([^"]+)" "([^"]*)"$/, { timeout: ap.WAIT.step }, async function (key, value, outKey, outValue) {
+Then(/^a call to the flow's webhook with "([^"]+)" "([^"]*)" should answer "([^"]+)" "([^"]*)"$/, OWN_LENGTH, ap.long(async function (key, value, outKey, outValue) {
   const flow = builder(this);
   const page = this.page;
   const url = `${await ap.webhookUrl(this, flow.flowId)}/sync?${new URLSearchParams({ [key]: value })}`;
-  const deadline = Date.now() + ap.WAIT.run;
-  let last = 'no answer';
-  for (;;) {
+  // Call until the flow listens (an answer 200), with webship-js's readUntil within the pack's run length: once it
+  // answered, another call would give the same answer.
+  const call = async () => {
     const res = await page.request.get(url, { failOnStatusCode: false, timeout: ap.WAIT.request }).catch((e) => ({ status: () => 0, text: async () => e.message }));
     const text = await res.text();
-    last = `${res.status()} ${text.slice(0, 160)}`;
     let body = null;
     try { body = JSON.parse(text); } catch (e) { body = null; }
-    if (res.status() === 200 && body && String(body[outKey]) === outValue) return;
-    // The flow listens and answered: another call would give the same answer.
-    if (res.status() === 200) break;
-    if (Date.now() > deadline) break;
-    await new Promise((r) => setTimeout(r, 2000));
-  }
+    return { status: res.status(), text, body };
+  };
+  const answer = await readUntil(this, call, (a) => a.status === 200, ap.WAIT.run);
+  const last = answer ? `${answer.status} ${answer.text.slice(0, 160)}` : 'no answer';
+  if (answer && answer.status === 200 && answer.body && String(answer.body[outKey]) === outValue) return;
   throw ap.failure(page, `The flow's webhook did not answer "${outKey}" "${outValue}".`, { found: ap.hide(this, last), hint: 'Check that the flow is published and ends with a Return Response step.' });
-});
+}));
 
 module.exports = { stepName };
