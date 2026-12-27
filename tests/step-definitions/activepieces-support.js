@@ -16,20 +16,54 @@ const { Before, After, AfterStep } = require('@cucumber/cucumber');
 const { request: playwrightRequest } = require(require.resolve('playwright', { paths: [require.resolve('webship-js/package.json')] }));
 const webship = require('webship-js/tests/step-definitions/webship');
 
-// The budgets of the waits (milliseconds): each is a ceiling, not a pause.
+// The scenario that runs now: a failure's whole text (with the page's address webship-js adds, "Page: …") is masked.
+// Its worldParameters also give the lengths of the waits.
+let current = null;
+
+/**
+ * A length of the pack's own, for the waits longer than webship-js's step timeout (45 s), in milliseconds: the env
+ * var ACTIVEPIECES_WAIT_<NAME>, then worldParameters.activepieces.waits.<name> of cucumber.js, else webship-js's page
+ * length. No literal.
+ */
+function packWait(name) {
+  const fromEnv = Number(process.env[`ACTIVEPIECES_WAIT_${name.toUpperCase()}`]);
+  const params = current && current.parameters && current.parameters.activepieces;
+  const fromConfig = Number(params && params.waits && params.waits[name]);
+  return fromEnv > 0 ? fromEnv : fromConfig > 0 ? fromConfig : webship.waitBudget(current, 'page');
+}
+
+// The budgets of the waits (milliseconds): each is a ceiling, not a pause, and each comes from configuration, read
+// for the scenario that runs now. `lookup`, `element` and `request` are webship-js's waitBudget lengths (lookup, step
+// and page: WEBSHIP_WAIT_<KIND>, then worldParameters.timeouts.<kind>); `step`, `run` and `piece` are the pack's own
+// (worldParameters.activepieces.waits).
 const WAIT = {
-  // The time a long step may take (a run, a piece sync): cucumber's own default is shorter.
-  step: 360000,
-  element: 20000,
-  request: 30000,
+  get lookup() { return webship.waitBudget(current, 'lookup'); },
+  get element() { return webship.waitBudget(current, 'step'); },
+  get request() { return webship.waitBudget(current, 'page'); },
+  // The time a long step may take (a run, a piece sync): longer than webship-js's step timeout.
+  get step() { return packWait('step'); },
   // A step test, a flow test or a run: the worker loads the piece the first time it runs it.
-  run: 90000,
+  get run() { return packWait('run'); },
   // A piece the platform has not listed yet: at its first start it fetches the pieces' metadata, which takes minutes.
-  piece: 300000,
+  get piece() { return packWait('piece'); },
 };
 
-// The scenario that runs now: a failure's whole text (with the page's address webship-js adds, "Page: …") is masked.
-let current = null;
+/**
+ * A long step (a run, a piece sync): defined with webship-js's OWN_LENGTH (no cucumber time limit of its own) and
+ * bounded by withinTimeLimit to WAIT.step, so a platform that stopped answering ends the step with a plain failure.
+ * The wrapper keeps the step function's arity, which cucumber checks against the step's parameters.
+ *
+ * @param {Function} fn - The step function.
+ * @returns {Function}
+ */
+function long(fn) {
+  const wrapped = function (...args) {
+    return webship.withinTimeLimit(WAIT.step, 'The step', () => fn.apply(this, args));
+  };
+  Object.defineProperty(wrapped, 'length', { value: fn.length });
+  return wrapped;
+}
+
 // The sessions of the run, by address and account: { token, projectId, userId }.
 const sessions = new Map();
 
@@ -143,7 +177,7 @@ async function apiOk(world, method, path, data, handle = 'administrator') {
 async function openSession(world, handle) {
   const s = await session(world, handle);
   const page = world.page;
-  if (!page.url().startsWith(base(world))) await page.goto(`${base(world)}/sign-in`, { waitUntil: 'domcontentloaded' });
+  if (!page.url().startsWith(base(world))) await webship.gotoUrl(page, `${base(world)}/sign-in`);
   await page.evaluate(({ token, projectId }) => {
     window.localStorage.setItem('token', token);
     window.localStorage.setItem('projectId', projectId);
@@ -160,18 +194,13 @@ async function projectPath(world, tail) {
 
 /** Wait until the platform lists a piece (it fetches the pieces' metadata at its first start). */
 async function waitForPiece(world, pieceName) {
-  const deadline = Date.now() + WAIT.piece;
   const path = `/api/v1/pieces/${encodeURIComponent(pieceName)}`;
-  for (;;) {
-    const res = await api(world, 'GET', path, undefined, world.apSignedInAs || 'administrator');
-    if (res.status === 200) return res.body;
-    if (Date.now() > deadline) {
-      throw failure(world.page, `The automations platform does not list the piece ${pieceName} (it answered ${res.status}).`, {
-        hint: 'At its first start the platform fetches the pieces\' metadata, which takes some minutes; AP_PIECES_SYNC_MODE=NONE leaves the list empty.',
-      });
-    }
-    await new Promise((r) => setTimeout(r, 3000));
-  }
+  // webship-js's readUntil asks again until the piece is listed, within the pack's piece length.
+  const res = await webship.readUntil(world, () => api(world, 'GET', path, undefined, world.apSignedInAs || 'administrator'), (r) => r && r.status === 200, WAIT.piece);
+  if (res && res.status === 200) return res.body;
+  throw failure(world.page, `The automations platform does not list the piece ${pieceName} (it answered ${res ? res.status : 'nothing'}).`, {
+    hint: 'At its first start the platform fetches the pieces\' metadata, which takes some minutes; AP_PIECES_SYNC_MODE=NONE leaves the list empty.',
+  });
 }
 
 /** Note a flow a scenario made: removed at its end. */
@@ -244,8 +273,15 @@ After(async function () {
   if (problems.length) throw friendly({ message: `What the scenario made could not all be removed: ${problems.join(', ')}.`, hint: 'Remove them by hand from the automations list or the connections page.' });
 });
 
+/** The World of the scenario that runs now, for a helper that is given a page only. */
+function world() {
+  return current;
+}
+
 module.exports = {
+  world,
   WAIT,
+  long,
   failure,
   friendly,
   base,

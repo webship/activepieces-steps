@@ -45,11 +45,11 @@
     "node": ">= 24.0"
   },
   "peerDependencies": {
-    "webship-js": "^2.0.20"
+    "webship-js": "^2.0.23"
   },
   "devDependencies": {
     "tsx": "^4.23.0",
-    "webship-js": "^2.0.20"
+    "webship-js": "^2.0.23"
   },
   "overrides": {
     "@cucumber/cucumber": "^12"

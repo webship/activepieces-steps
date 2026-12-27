@@ -8,9 +8,14 @@
 
 const { Given, When, Then } = require('@cucumber/cucumber');
 const ap = require('./activepieces-support');
+const { gotoUrl } = require('webship-js/tests/step-definitions/webship');
 
-/** Set a password on its field from inside the page, the way the field's own input event expects. */
-async function setPassword(locator, value) {
+/**
+ * Set a password on its field from inside the page, the way the field's own input event expects. A value setter, kept
+ * on purpose: webship-js has no fill yet that keeps a secret out of a trace (a fill's arguments are what a trace
+ * keeps; npm run test:secrets checks it). It goes once webship-js has one.
+ */
+async function setPassword(world, locator, value) {
   await locator.evaluate((input, v) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, v);
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -21,7 +26,7 @@ async function setPassword(locator, value) {
 /** The sign-in form, on the page: the password way, and the sign-in side of the card (not the sign-up side). */
 async function signInForm(world) {
   const page = world.page;
-  await page.goto(`${ap.base(world)}/sign-in`, { waitUntil: 'domcontentloaded' });
+  await gotoUrl(page, `${ap.base(world)}/sign-in`);
   await page.evaluate(() => { window.localStorage.removeItem('token'); });
   await page.reload({ waitUntil: 'domcontentloaded' });
   const email = page.getByTestId('sign-in-email');
@@ -42,7 +47,7 @@ async function signInForm(world) {
 /** The sign-up side of the card. */
 async function signUpForm(world) {
   const page = world.page;
-  await page.goto(`${ap.base(world)}/sign-up`, { waitUntil: 'domcontentloaded' });
+  await gotoUrl(page, `${ap.base(world)}/sign-up`);
   await page.evaluate(() => { window.localStorage.removeItem('token'); });
   await page.reload({ waitUntil: 'domcontentloaded' });
   const email = page.getByTestId('sign-up-email');
@@ -68,7 +73,7 @@ async function signUpForm(world) {
  */
 Given(/^I am signed in to the automations platform as "([^"]+)"$/, async function (handle) {
   await ap.openSession(this, handle);
-  await this.page.goto(await ap.projectPath(this, 'automations'), { waitUntil: 'domcontentloaded' });
+  await gotoUrl(this.page, await ap.projectPath(this, 'automations'));
   await this.page.getByRole('tab', { name: 'Automations' }).or(this.page.getByRole('heading', { name: /Get started/ })).first()
     .waitFor({ timeout: ap.WAIT.element })
     .catch(() => { throw ap.failure(this.page, `The automations of "${handle}" did not open.`, { hint: 'Check that the account has a project, and that the platform answers at the launch URL.' }); });
@@ -89,7 +94,7 @@ When(/^I sign in to the automations platform through its form as "([^"]+)"$/, as
   const page = this.page;
   await signInForm(this);
   await page.getByTestId('sign-in-email').fill(email);
-  await setPassword(page.getByTestId('sign-in-password'), password);
+  await setPassword(this, page.getByTestId('sign-in-password'), password);
   await page.getByTestId('sign-in-button').click();
   const signedIn = await page.waitForFunction(() => Boolean(window.localStorage.getItem('token')) && !/^\/(sign-in|sign-up)/.test(window.location.pathname), null, { timeout: ap.WAIT.request })
     .then(() => true, () => false);
@@ -117,7 +122,7 @@ When(/^I try to sign in to the automations platform as "([^"]+)" with a wrong pa
   ap.remember(this, wrong);
   await signInForm(this);
   await page.getByTestId('sign-in-email').fill(email);
-  await setPassword(page.getByTestId('sign-in-password'), wrong);
+  await setPassword(this, page.getByTestId('sign-in-password'), wrong);
   const answered = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/authentication/sign-in', { timeout: ap.WAIT.request });
   await page.getByTestId('sign-in-button').click();
   this.apSignInStatus = (await answered).status();
@@ -177,7 +182,7 @@ When(/^I sign out of the automations platform$/, async function () {
  */
 Then(/^I should be signed out of the automations platform$/, async function () {
   const page = this.page;
-  await page.goto(`${ap.base(this)}/`, { waitUntil: 'domcontentloaded' });
+  await gotoUrl(page, `${ap.base(this)}/`);
   const out = await page.waitForURL((u) => u.pathname.startsWith('/sign-in') || u.pathname.startsWith('/sign-up'), { timeout: ap.WAIT.element }).then(() => true, () => false);
   const token = await page.evaluate(() => window.localStorage.getItem('token'));
   if (!out || token) {
@@ -204,8 +209,8 @@ When(/^I try to sign up to the automations platform as "([^"]+)" with the passwo
   await page.getByTestId('sign-up-first-name').fill('Visiting');
   await page.getByTestId('sign-up-last-name').fill('Tester');
   await page.getByTestId('sign-up-email').fill(email);
-  await setPassword(page.getByTestId('sign-up-password'), password);
-  const answered = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/authentication/sign-up', { timeout: 5000 }).catch(() => null);
+  await setPassword(this, page.getByTestId('sign-up-password'), password);
+  const answered = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/authentication/sign-up', { timeout: ap.WAIT.lookup }).catch(() => null);
   await page.getByTestId('sign-up-button').click();
   await answered;
 });

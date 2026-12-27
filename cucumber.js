@@ -90,6 +90,20 @@ module.exports = {
         administrator: account('administrator', 'administrator@example.com'),
         member: account('member', 'member@example.com'),
       },
+      // The wait lengths of webship-js's waitBudget(), in milliseconds: lookup (something that shows only sometimes),
+      // step (something the page shows) and page (an answer of the platform). WEBSHIP_WAIT_<KIND> changes one.
+      timeouts: {
+        lookup: 5000,
+        step: 20000,
+        page: 30000,
+      },
+      // The pack's own lengths, longer than webship-js's 45 s step timeout (milliseconds): `step`, how long a long
+      // step may take; `run`, a step test, a flow test or a run (the worker loads the piece the first time it runs
+      // it); `piece`, a piece the platform has not listed yet (at its first start it fetches the pieces' metadata).
+      // ACTIVEPIECES_WAIT_STEP, ACTIVEPIECES_WAIT_RUN and ACTIVEPIECES_WAIT_PIECE change them.
+      activepieces: {
+        waits: { step: 360000, run: 90000, piece: 300000 },
+      },
       minWaitTime: {
         page: 3000,
         before_scenario: 0,
