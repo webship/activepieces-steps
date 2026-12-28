@@ -227,7 +227,7 @@ Roles as Activepieces documents them: https://github.com/activepieces/activepiec
 | --- | --- | --- |
 | `launchUrl` | `worldParameters` | The platform's address (`LAUNCH_URL` in the pack's own `cucumber.js`). |
 | `users.<handle>` | `worldParameters` | `{ email, password }` of an account the steps name by its handle. |
-| `timeouts.lookup`, `.step`, `.page` | `worldParameters` | webship-js's wait lengths, in milliseconds (5000, 20000, 30000 in the pack's own `cucumber.js`): something that shows only sometimes, something the page shows, an answer of the platform. `WEBSHIP_WAIT_<KIND>` wins. |
+| `timeouts.lookup`, `.step`, `.page` | `worldParameters` | webship-js's wait lengths, in milliseconds (5000, 20000, 30000 in the pack's own `cucumber.js`): something that shows only sometimes (and the settle of a list page after it opens), something the page shows, an answer of the platform. `WEBSHIP_WAIT_<KIND>` wins. |
 | `activepieces.waits.step`, `.run`, `.piece` | `worldParameters` | The pack's own lengths past webship-js's 45 s step timeout, in milliseconds (360000, 90000, 300000): how long a long step may take, a test or a run, a piece not listed yet. `ACTIVEPIECES_WAIT_<NAME>` wins. |
 
 The pack needs webship-js 2.0.23 or later: its waits are webship-js's `waitBudget`, `readUntil`, `smartSettle`, `OWN_LENGTH` and `withinTimeLimit`.
