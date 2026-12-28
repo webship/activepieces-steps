@@ -1,0 +1,81 @@
+# THROWAWAY DIAGNOSTICS (branch diag-rename-dialog-race, never merged): the connection rename scenario run 30 times on
+# a fresh demo, with a timeline of the page printed for each rename step (tests/step-definitions/zz-diag.js), on
+# webship-js 2.0.23 (the lock file of 2.0.x) and 2.0.25 (the lock file of release/2.0.4).
+name: Diag rename race
+
+on:
+  push:
+    branches:
+      - diag-rename-dialog-race
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    name: rename x30, webship-js ${{ matrix.webship }}, Node.js ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        webship: ['2.0.23', '2.0.25']
+        node: ['24', '26']
+    env:
+      HEADLESS: 'true'
+      FORCE_COLOR: '0'
+      LINE: '0.94.0-hotfix.1'
+      LAUNCH_URL: http://127.0.0.1:8792
+      WEBSHIP_REPORT_DISABLE: '1'
+      WEBSHIP_VIDEO: on-failure
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: The lock file of webship-js ${{ matrix.webship }}
+        if: matrix.webship == '2.0.23'
+        run: git checkout 847c935 -- package.json package-lock.json
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Install dependencies
+        run: npm ci && node -e "console.log('webship-js', require('webship-js/package.json').version)"
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Build the demo
+        run: |
+          umask 077
+          printf 'Ws.%s' "$(openssl rand -hex 12)" > "${RUNNER_TEMP}/activepieces-password"
+          ACTIVEPIECES_DEMO_PASSWORD_FILE="${RUNNER_TEMP}/activepieces-password" bash .github/scripts/build-demo.sh "${LINE}"
+
+      - name: The rename scenario, 30 times
+        run: |
+          fails=0
+          for i in $(seq 1 30); do
+            echo "[diag] ===== run ${i} ($(date -u +%H:%M:%S)) ====="
+            ADMINISTRATOR_PASSWORD="$(cat "${RUNNER_TEMP}/activepieces-password")" MEMBER_PASSWORD="$(cat "${RUNNER_TEMP}/activepieces-password")" REPORT_NAME="diag-${i}" npx cucumber-js tests/features/connections.feature:9 || { fails=$((fails+1)); echo "[diag] RUN ${i} FAILED"; }
+          done
+          echo "[diag] failures: ${fails} of 30"
+          [ "${fails}" -eq 0 ]
+
+      - name: The demo's logs
+        if: failure()
+        run: docker logs --tail 80 "activepieces-steps-${LINE//./-}" 2>&1 | sed -E "s/eyJ[A-Za-z0-9._-]+/…/g" || true
+
+      - name: Upload failure screenshots and videos
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diag-${{ matrix.webship }}-node${{ matrix.node }}
+          path: |
+            screenshots/*.png
+            videos/
+          retention-days: 7
+          if-no-files-found: ignore
