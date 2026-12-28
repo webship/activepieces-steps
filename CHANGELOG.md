@@ -6,6 +6,13 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [2.0.4] - 2026-12-28
+
+### Changed
+
+- Smart waits from webship-js: no literal timeouts, deadline loops or sleeps (#12).
+- Needs webship-js ^2.0.25.
+
 ### Fixed
 
 - The list pages settle after they open, so the connection rename no longer clicks while the list still draws its rows
