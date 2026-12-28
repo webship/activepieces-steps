@@ -7,12 +7,18 @@ const fs = require('fs');
 const path = require('path');
 const { Given, When, Then } = require('@cucumber/cucumber');
 const ap = require('./activepieces-support');
-const { OWN_LENGTH, readUntil, fillLocator, clickLocator, gotoUrl } = require('webship-js/tests/step-definitions/webship');
+const { OWN_LENGTH, readUntil, fillLocator, clickLocator, gotoUrl, smartSettle } = require('webship-js/tests/step-definitions/webship');
 
-/** Open a page of the project of the signed-in account (the administrator's when none is signed in yet). */
+/**
+ * Open a page of the project of the signed-in account (the administrator's when none is signed in yet), and let it
+ * settle. A list page draws its rows once its list answers, and draws them again as new elements when its last
+ * requests answer (the pieces, the account): a dialog or a menu opened from a row before that goes with the row. So
+ * the page settles first (webship-js's smartSettle, within the lookup length), as a person waits for it to load.
+ */
 async function openProjectPage(world, tail) {
   if (!world.apSignedInAs) await ap.openSession(world, 'administrator');
   await gotoUrl(world.page, await ap.projectPath(world, tail));
+  await smartSettle(world.page, ap.WAIT.lookup);
 }
 
 /** A row of a list by the whole text of one of its cells. */
@@ -41,13 +47,19 @@ async function withVersions(world, trigger) {
 }
 
 /**
- * Rename through a dialog: wait for its field to show the old name (the dialog fills it in a moment after it opens),
- * fill in the new one (webship-js's fillLocator), check it is there, and press the dialog's button once.
+ * Rename through a dialog: wait for it to open, wait for its field to show the old name (the dialog fills it in a
+ * moment after it opens), fill in the new one (webship-js's fillLocator), check it is there, and press the dialog's
+ * button once.
  */
 async function renameInDialog(world, dialog, from, to, button, saveRequest, what) {
   const page = world.page;
   const field = dialog.getByRole('textbox').first();
-  await field.waitFor({ timeout: ap.WAIT.element });
+  const opened = await field.waitFor({ timeout: ap.WAIT.element }).then(() => true, () => false);
+  if (!opened) {
+    throw ap.failure(page, `The rename dialog of the ${what} "${from}" did not open.`, {
+      hint: 'The click on its rename control opened nothing, or the list drew its rows again after the click and closed it. On a slow platform, raise worldParameters.timeouts.lookup (WEBSHIP_WAIT_LOOKUP): the page settles that long before the click.',
+    });
+  }
   // The dialog fills its field in a moment: webship-js's readUntil waits (the lookup length) for the old name.
   await readUntil(world, () => field.inputValue(), (value) => value === from, ap.WAIT.lookup);
   await fillLocator(page, field, to, `the ${what}'s name`);
@@ -372,7 +384,7 @@ When(/^I rename the connection "([^"]+)" to "([^"]+)"$/, async function (from, t
   await openProjectPage(this, 'connections');
   const target = row(page, from);
   await target.first().waitFor({ timeout: ap.WAIT.element }).catch(() => { throw ap.failure(page, `There is no connection "${from}".`, { hint: 'Check its name.' }); });
-  await target.getByTestId('connection-rename').click();
+  await clickLocator(page, target.getByTestId('connection-rename'), `the rename control of the connection "${from}"`, { world: this });
   const dialog = page.getByRole('dialog', { name: 'Rename Connection' });
   await renameInDialog(this, dialog, from, to, 'Rename', (r) => r.request().method() === 'POST' && /^\/api\/v1\/app-connections\/[^/]+$/.test(new URL(r.url()).pathname), 'connection');
 });

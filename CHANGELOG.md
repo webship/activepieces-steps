@@ -6,6 +6,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+
+- The list pages settle after they open, so the connection rename no longer clicks while the list still draws its rows
+  and loses the dialog it opened; a rename dialog that does not open fails with a hint (#15).
+
 ## [2.0.3] - 2026-12-17
 
 ### Changed
